@@ -66,6 +66,19 @@ std::vector<Profile> builtinPresets() {
         p->parametric.push_back({FilterType::HighPass, 55.0, 0.0, 0.7071, true});
         p->loudnessEq = true;
     }
+    {
+        // Creative Stage SE: compact soundbar, two full-range drivers, no
+        // subwoofer. Not a measurement — a sensible starting point:
+        // protect the drivers from sub-bass, add upper-bass body, take out
+        // a bit of "boxy" low-mid, open up the narrow stereo image.
+        Profile* p = make("Creative Stage SE", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+        p->parametric.push_back({FilterType::HighPass, 60.0, 0.0, 0.7071, true});
+        p->parametric.push_back({FilterType::Peaking, 110.0, 4.0, 1.1, true});
+        p->parametric.push_back({FilterType::Peaking, 350.0, -2.0, 1.4, true});
+        p->parametric.push_back({FilterType::HighShelf, 8000.0, 1.5, 0.7071, true});
+        p->preampDb = -4.0;
+        p->stereoWidth = 1.35;
+    }
     return v;
 }
 
@@ -124,12 +137,45 @@ bool parseNumber(const std::string& s, double& out) {
 
 }  // namespace
 
-bool parseParametricEq(const std::string& text, Profile& out, std::vector<std::string>* warnings) {
+namespace {
+
+const char* envName(Environment e) {
+    switch (e) {
+        case Environment::Off: return "off";
+        case Environment::Room: return "room";
+        case Environment::LivingRoom: return "living";
+        case Environment::ConcertHall: return "hall";
+        case Environment::Cave: return "cave";
+        case Environment::Arena: return "arena";
+        case Environment::Bathroom: return "bathroom";
+    }
+    return "off";
+}
+
+bool envFromName(const std::string& n, Environment& e) {
+    const std::string l = upper(n);
+    for (Environment c : {Environment::Off, Environment::Room, Environment::LivingRoom,
+                          Environment::ConcertHall, Environment::Cave, Environment::Arena,
+                          Environment::Bathroom})
+        if (l == upper(envName(c))) { e = c; return true; }
+    return false;
+}
+
+bool parseOnOff(const std::string& s, bool& out) {
+    const std::string u = upper(s);
+    if (u == "ON" || u == "YES" || u == "1" || u == "TRUE") { out = true; return true; }
+    if (u == "OFF" || u == "NO" || u == "0" || u == "FALSE") { out = false; return true; }
+    return false;
+}
+
+// full == false: only Preamp and Filter lines (AutoEQ import into an
+// existing profile); everything else is reported as unsupported.
+bool parseImpl(const std::string& text, Profile& out, std::vector<std::string>* warnings, bool full) {
     std::istringstream in(text);
     std::string line;
     bool any = false;
+    Profile p = out;
     std::vector<FilterParams> filters;
-    double preamp = out.preampDb;
     int lineNo = 0;
 
     auto warn = [&](const std::string& msg) {
@@ -142,44 +188,123 @@ bool parseParametricEq(const std::string& text, Profile& out, std::vector<std::s
         if (line.empty() || line[0] == '#') continue;
 
         const std::size_t colon = line.find(':');
-        if (colon == std::string::npos) { warn("no ':' — skipped"); continue; }
+        if (colon == std::string::npos) { warn("no ':' - skipped"); continue; }
         const std::string key = upper(trim(line.substr(0, colon)));
-        std::istringstream rest(line.substr(colon + 1));
+        const std::string value = trim(line.substr(colon + 1));
+        std::istringstream rest(value);
         std::vector<std::string> tok;
         for (std::string t; rest >> t;) tok.push_back(t);
+        double v = 0, v2 = 0;
+        auto num = [&](std::size_t i, double& o) { return i < tok.size() && parseNumber(tok[i], o); };
 
         if (key == "PREAMP") {
-            double v;
-            if (!tok.empty() && parseNumber(tok[0], v)) { preamp = v; any = true; }
+            if (num(0, v)) { p.preampDb = v; any = true; }
             else warn("bad preamp");
             continue;
         }
-        if (key.rfind("FILTER", 0) != 0) { warn("unsupported command '" + key + "'"); continue; }
-
-        // Filter N: ON|OFF TYPE Fc <f> Hz [Gain <g> dB] [Q <q>]
-        if (tok.size() < 2) { warn("filter too short"); continue; }
-        FilterParams f;
-        f.enabled = upper(tok[0]) == "ON";
-        if (!typeFromToken(tok[1], f.type)) { warn("unknown filter type '" + tok[1] + "'"); continue; }
-        // Equalizer APO defaults when Q is omitted.
-        f.q = 0.7071;
-        bool haveFc = false;
-        for (std::size_t i = 2; i + 1 < tok.size(); ++i) {
-            const std::string k = upper(tok[i]);
-            double v;
-            if (k == "FC" && parseNumber(tok[i + 1], v)) { f.freq = v; haveFc = true; ++i; }
-            else if (k == "GAIN" && parseNumber(tok[i + 1], v)) { f.gainDb = v; ++i; }
-            else if (k == "Q" && parseNumber(tok[i + 1], v)) { f.q = v; ++i; }
+        if (key.rfind("FILTER", 0) == 0) {
+            // Filter N: ON|OFF TYPE Fc <f> Hz [Gain <g> dB] [Q <q>]
+            if (tok.size() < 2) { warn("filter too short"); continue; }
+            FilterParams f;
+            f.enabled = upper(tok[0]) == "ON";
+            if (!typeFromToken(tok[1], f.type)) { warn("unknown filter type '" + tok[1] + "'"); continue; }
+            f.q = 0.7071;  // Equalizer APO default when Q is omitted
+            bool haveFc = false;
+            for (std::size_t i = 2; i + 1 < tok.size(); ++i) {
+                const std::string k = upper(tok[i]);
+                if (k == "FC" && parseNumber(tok[i + 1], v)) { f.freq = v; haveFc = true; ++i; }
+                else if (k == "GAIN" && parseNumber(tok[i + 1], v)) { f.gainDb = v; ++i; }
+                else if (k == "Q" && parseNumber(tok[i + 1], v)) { f.q = v; ++i; }
+            }
+            if (!haveFc) { warn("filter without Fc"); continue; }
+            filters.push_back(f);
+            any = true;
+            continue;
         }
-        if (!haveFc) { warn("filter without Fc"); continue; }
-        filters.push_back(f);
-        any = true;
+        if (!full) { warn("unsupported command '" + key + "'"); continue; }
+
+        bool b = false;
+        if (key == "NAME") { p.name = value; any = true; }
+        else if (key == "BYPASS") {
+            if (!tok.empty() && parseOnOff(tok[0], b)) { p.bypass = b; any = true; } else warn("bad bypass");
+        } else if (key == "GRAPHIC") {
+            bool ok = true;
+            for (std::size_t i = 0; i < kGraphicBands.size(); ++i) {
+                if (num(i, v)) p.graphicDb[i] = std::clamp(v, -24.0, 24.0);
+                else ok = false;
+            }
+            if (ok) any = true; else warn("graphic needs 10 values");
+        } else if (key == "BASSBOOST") {
+            // BassBoost: <gain> dB [<freq> Hz]
+            if (num(0, v)) {
+                p.bassBoostDb = std::clamp(v, 0.0, 18.0);
+                for (std::size_t i = 1; i < tok.size(); ++i)
+                    if (num(i, v2)) { p.bassBoostFreq = std::clamp(v2, 20.0, 500.0); break; }
+                any = true;
+            } else warn("bad bass boost");
+        } else if (key == "CLARITY") {
+            if (num(0, v)) { p.clarityDb = std::clamp(v, 0.0, 12.0); any = true; } else warn("bad clarity");
+        } else if (key == "WIDTH") {
+            if (num(0, v)) { p.stereoWidth = std::clamp(v, 0.0, 2.0); any = true; } else warn("bad width");
+        } else if (key == "CROSSFEED") {
+            if (num(0, v)) { p.crossfeed = std::clamp(v, 0.0, 1.0); any = true; } else warn("bad crossfeed");
+        } else if (key == "ENVIRONMENT") {
+            // Environment: <name> [roomSize damping wet width]
+            Environment e;
+            if (tok.empty() || !envFromName(tok[0], e)) { warn("unknown environment"); continue; }
+            p.reverb = environmentPreset(e);
+            double r[4];
+            if (num(1, r[0]) && num(2, r[1]) && num(3, r[2]) && num(4, r[3])) {
+                p.reverb.roomSize = r[0];
+                p.reverb.damping = r[1];
+                p.reverb.wet = r[2];
+                p.reverb.width = r[3];
+            }
+            any = true;
+        } else if (key == "LOUDNESS") {
+            // Loudness: on|off [target dB] [max gain dB]
+            if (tok.empty() || !parseOnOff(tok[0], b)) { warn("bad loudness"); continue; }
+            p.loudnessEq = b;
+            std::vector<double> nums;
+            for (std::size_t i = 1; i < tok.size(); ++i)
+                if (num(i, v)) nums.push_back(v);
+            if (nums.size() >= 1) p.loudnessTargetDb = std::clamp(nums[0], -40.0, -6.0);
+            if (nums.size() >= 2) p.loudnessMaxGainDb = std::clamp(nums[1], 0.0, 24.0);
+            any = true;
+        } else if (key == "LIMITER") {
+            // Limiter: on|off [ceiling dB]
+            if (tok.empty() || !parseOnOff(tok[0], b)) { warn("bad limiter"); continue; }
+            p.limiter = b;
+            if (num(1, v)) p.limiterCeilingDb = std::clamp(v, -24.0, 0.0);
+            any = true;
+        } else if (key == "OUTPUT") {
+            if (num(0, v)) { p.outputDb = std::clamp(v, -40.0, 12.0); any = true; } else warn("bad output");
+        } else {
+            warn("unknown key '" + key + "'");
+        }
     }
 
     if (!any) return false;
-    out.preampDb = preamp;
-    out.parametric = std::move(filters);
+    // A profile file is a complete description: its filter list always
+    // replaces the old one.
+    if (full || !filters.empty()) p.parametric = std::move(filters);
+    out = std::move(p);
     return true;
+}
+
+}  // namespace
+
+bool parseParametricEq(const std::string& text, Profile& out, std::vector<std::string>* warnings) {
+    Profile tmp = out;
+    tmp.parametric.clear();
+    if (!parseImpl(text, tmp, warnings, false)) return false;
+    out.preampDb = tmp.preampDb;
+    out.parametric = std::move(tmp.parametric);
+    return true;
+}
+
+bool parseProfile(const std::string& text, Profile& out, std::vector<std::string>* warnings) {
+    return parseImpl(text, out, warnings, true);
 }
 
 std::string writeParametricEq(const Profile& p) {
@@ -189,10 +314,43 @@ std::string writeParametricEq(const Profile& p) {
     s += buf;
     int i = 1;
     for (const auto& f : p.parametric) {
-        std::snprintf(buf, sizeof buf, "Filter %d: %s %s Fc %.0f Hz Gain %.1f dB Q %.2f\n", i++,
+        std::snprintf(buf, sizeof buf, "Filter %d: %s %s Fc %.1f Hz Gain %.1f dB Q %.3f\n", i++,
                       f.enabled ? "ON" : "OFF", tokenFromType(f.type), f.freq, f.gainDb, f.q);
         s += buf;
     }
+    return s;
+}
+
+std::string writeProfile(const Profile& p) {
+    std::string s = "# Audio_EQ profile\n";
+    char buf[200];
+    auto line = [&](const char* fmt, auto... args) {
+        std::snprintf(buf, sizeof buf, fmt, args...);
+        s += buf;
+        s += '\n';
+    };
+    std::string name = p.name;
+    for (auto& c : name)
+        if (c == '\n' || c == '\r') c = ' ';
+    s += "Name: " + name + "\n";
+    line("Bypass: %s", p.bypass ? "on" : "off");
+    s += "Graphic:";
+    for (double g : p.graphicDb) {
+        std::snprintf(buf, sizeof buf, " %.1f", g);
+        s += buf;
+    }
+    s += '\n';
+    line("BassBoost: %.1f dB %.0f Hz", p.bassBoostDb, p.bassBoostFreq);
+    line("Clarity: %.1f dB", p.clarityDb);
+    line("Width: %.2f", p.stereoWidth);
+    line("Crossfeed: %.2f", p.crossfeed);
+    line("Environment: %s %.2f %.2f %.2f %.2f", envName(p.reverb.preset), p.reverb.roomSize,
+         p.reverb.damping, p.reverb.wet, p.reverb.width);
+    line("Loudness: %s %.1f dB %.1f dB", p.loudnessEq ? "on" : "off", p.loudnessTargetDb,
+         p.loudnessMaxGainDb);
+    line("Limiter: %s %.1f dB", p.limiter ? "on" : "off", p.limiterCeilingDb);
+    line("Output: %.1f dB", p.outputDb);
+    s += writeParametricEq(p);
     return s;
 }
 

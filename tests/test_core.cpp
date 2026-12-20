@@ -259,7 +259,70 @@ static void testLiveProfileChange() {
     CHECK_NEAR(measureGainDb(proc, 1000, 48000, 2), 0.0, 1e-4);
 }
 
+static void testProfileRoundTrip() {
+    Profile p;
+    p.name = "My: headphones";
+    p.bypass = true;
+    p.preampDb = -3.5;
+    p.graphicDb = {1, 2, 3, 4, 5, -1, -2, -3, -4, -5};
+    p.bassBoostDb = 6;
+    p.bassBoostFreq = 80;
+    p.clarityDb = 2;
+    p.stereoWidth = 1.25;
+    p.crossfeed = 0.4;
+    p.reverb = environmentPreset(Environment::Cave);
+    p.loudnessEq = true;
+    p.loudnessTargetDb = -20;
+    p.loudnessMaxGainDb = 9;
+    p.limiter = false;
+    p.limiterCeilingDb = -2;
+    p.outputDb = -1;
+    p.parametric.push_back({FilterType::Notch, 1234.5, 0, 4.25, true});
+
+    Profile q;
+    std::vector<std::string> warn;
+    CHECK(parseProfile(writeProfile(p), q, &warn));
+    CHECK(warn.empty());
+    CHECK(q.name == p.name);
+    CHECK(q.bypass);
+    CHECK_NEAR(q.preampDb, -3.5, 1e-9);
+    for (int i = 0; i < 10; ++i) CHECK_NEAR(q.graphicDb[i], p.graphicDb[i], 1e-9);
+    CHECK_NEAR(q.bassBoostDb, 6, 1e-9);
+    CHECK_NEAR(q.bassBoostFreq, 80, 1e-9);
+    CHECK_NEAR(q.clarityDb, 2, 1e-9);
+    CHECK_NEAR(q.stereoWidth, 1.25, 1e-9);
+    CHECK_NEAR(q.crossfeed, 0.4, 1e-9);
+    CHECK(q.reverb.preset == Environment::Cave);
+    CHECK_NEAR(q.reverb.wet, p.reverb.wet, 1e-9);
+    CHECK(q.loudnessEq);
+    CHECK_NEAR(q.loudnessTargetDb, -20, 1e-9);
+    CHECK_NEAR(q.loudnessMaxGainDb, 9, 1e-9);
+    CHECK(!q.limiter);
+    CHECK_NEAR(q.limiterCeilingDb, -2, 1e-9);
+    CHECK_NEAR(q.outputDb, -1, 1e-9);
+    CHECK(q.parametric.size() == 1);
+    CHECK(q.parametric[0].type == FilterType::Notch);
+    CHECK_NEAR(q.parametric[0].freq, 1234.5, 1e-9);
+    CHECK_NEAR(q.parametric[0].q, 4.25, 1e-9);
+
+    // A plain AutoEQ file is a valid profile.
+    Profile r;
+    CHECK(parseProfile("Preamp: -6.5 dB\nFilter 1: ON LSC Fc 105 Hz Gain 5.6 dB Q 0.70\n", r));
+    CHECK(r.parametric.size() == 1);
+    CHECK(!r.bypass);
+
+    // Bypass in the profile makes the processor transparent.
+    Processor proc;
+    Profile b;
+    b.preampDb = -12;
+    b.bypass = true;
+    proc.setProfile(b);
+    proc.prepare(48000, 2, 256);
+    CHECK_NEAR(measureGainDb(proc, 1000, 48000, 2), 0.0, 1e-4);
+}
+
 int main() {
+    testProfileRoundTrip();
     testBiquadDesign();
     testProcessorMatchesResponse();
     testFlatIsTransparent();

@@ -121,9 +121,9 @@ void Processor::rebuildFilters() {
 
 void Processor::process(float* x, std::size_t frames) {
     applyPending();
-    if (bypass_.load(std::memory_order_relaxed)) return;
-
     const Profile& p = active_;
+    if (p.bypass || bypass_.load(std::memory_order_relaxed)) return;
+
     const int C = channels_;
 
     // Chunk so the stereo scratch buffer is always big enough.

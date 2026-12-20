@@ -37,6 +37,9 @@ struct ReverbSettings {
 struct Profile {
     std::string name = "Flat";
 
+    // Pass audio through untouched (the "power button").
+    bool bypass = false;
+
     double preampDb = 0.0;
 
     // Realtek-style 10-band graphic EQ (dB per band, -12..+12).
@@ -89,5 +92,22 @@ bool parseParametricEq(const std::string& text, Profile& out,
 
 // Serialize back to the same text format (parametric part + preamp).
 std::string writeParametricEq(const Profile& p);
+
+// Full profile text format: a superset of the Equalizer APO format above,
+// so an AutoEQ file is also a valid profile file. Extra keys:
+//   Name: Razer Kraken X
+//   Bypass: off
+//   Graphic: 0 0 0 0 0 0 0 0 0 0
+//   BassBoost: 6 dB 100 Hz
+//   Clarity: 2 dB
+//   Width: 1.20
+//   Crossfeed: 0.40
+//   Environment: hall [roomSize damping wet width]
+//   Loudness: on -18 dB 12 dB
+//   Limiter: on -1 dB
+//   Output: 0 dB
+// Keys not present keep the value already in `out`.
+bool parseProfile(const std::string& text, Profile& out, std::vector<std::string>* warnings = nullptr);
+std::string writeProfile(const Profile& p);
 
 }  // namespace aeq

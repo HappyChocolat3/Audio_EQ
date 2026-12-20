@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
 project(AudioEQ VERSION 0.1.0 LANGUAGES CXX)
 
+# Static CRT on Windows: the APO runs inside audiodg.exe and must not depend
+# on a VC++ redistributable being installed.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -24,8 +28,13 @@ endif()
 add_executable(aeq_cli tools/aeq_cli.cpp tools/wav.cpp)
 target_link_libraries(aeq_cli PRIVATE aeq_core)
 
-# ---- Tests
 enable_testing()
+
+if(WIN32)
+  add_subdirectory(windows)
+endif()
+
+# ---- Tests
 add_executable(aeq_tests tests/test_core.cpp)
 target_link_libraries(aeq_tests PRIVATE aeq_core)
 add_test(NAME core COMMAND aeq_tests)
