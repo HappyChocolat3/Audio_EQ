@@ -65,8 +65,8 @@ połączonych urządzeniach BT Stereo+Hands-Free w Windows 11).
 |---|---|---|
 | `core/` | Przenośny silnik DSP w C++17, bez zależności, real-time safe | ✅ gotowe + testy |
 | `tools/aeq_cli` | Przetwarzanie plików WAV, podgląd krzywej EQ — do testów i odsłuchu | ✅ gotowe |
-| `windows/apo/` | DLL APO (COM, `IAudioProcessingObject*`) opakowujący `aeq::Processor` | ⏳ etap 2 |
-| `windows/service/` | Usługa: wykrywanie urządzeń, rejestracja APO, profile per urządzenie | ⏳ etap 2 |
+| `windows/apo/` | DLL APO (COM, `IAudioProcessingObject*`) opakowujący `aeq::Processor` | ✅ test funkcjonalny w CI, czeka na test na sprzęcie |
+| `windows/tool/` | `aeq.exe`: CLI + usługa (wykrywanie urządzeń, rejestracja APO, profile per urządzenie) | ✅ czeka na test na sprzęcie |
 | `windows/ui/` | Aplikacja w tray: EQ z wykresem, presety, import AutoEQ, przełącznik bypass | ⏳ etap 3 |
 
 ## Tor przetwarzania (`aeq::Processor`)
@@ -105,7 +105,7 @@ preamp → 10-pasmowy EQ graficzny → EQ parametryczny (do 32 filtrów)
 
 ## Plan
 
-1. **Etap 1 (ten commit):** silnik DSP, testy, CLI, CI.
-2. **Etap 2:** APO DLL + usługa + instalator (wymaga Windows do testów).
+1. **Etap 1:** silnik DSP, testy, CLI, CI. ✅
+2. **Etap 2:** APO DLL + usługa + instalator. ✅ (instrukcja: `docs/INSTALL.md`)
 3. **Etap 3:** UI (tray), profile per urządzenie, import AutoEQ z GUI.
 4. Później: efekty mikrofonu (redukcja szumu, jak w Realteku), korekcja pomieszczenia.
