@@ -15,6 +15,7 @@ foreach ($f in 'AudioEQApo.dll', 'aeq.exe') {
 $wasInstalled = Test-Path (Join-Path $dest 'AudioEQApo.dll')
 if ($wasInstalled) {
     Write-Host 'Stopping Windows Audio to update files...'
+    Get-Process -Name AudioEQ -ErrorAction SilentlyContinue | Stop-Process -Force
     Stop-Service -Name AudioEQ -ErrorAction SilentlyContinue
     Stop-Service -Name Audiosrv -Force
 }
@@ -22,6 +23,20 @@ if ($wasInstalled) {
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 Copy-Item (Join-Path $src 'AudioEQApo.dll'), (Join-Path $src 'aeq.exe'), (Join-Path $src 'aeq_cli.exe') -Destination $dest -Force -ErrorAction SilentlyContinue
 if (Test-Path (Join-Path $src 'uninstall.ps1')) { Copy-Item (Join-Path $src 'uninstall.ps1') $dest -Force }
+
+# GUI
+if (Test-Path (Join-Path $src 'ui')) {
+    Get-Process -Name AudioEQ -ErrorAction SilentlyContinue | Stop-Process -Force
+    Remove-Item -Recurse -Force (Join-Path $dest 'ui') -ErrorAction SilentlyContinue
+    Copy-Item -Recurse (Join-Path $src 'ui') (Join-Path $dest 'ui')
+    $lnk = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Audio_EQ.lnk'
+    $sh = New-Object -ComObject WScript.Shell
+    $s = $sh.CreateShortcut($lnk)
+    $s.TargetPath = Join-Path $dest 'ui\AudioEQ.exe'
+    $s.WorkingDirectory = Join-Path $dest 'ui'
+    $s.Description = 'Audio_EQ - korektor dźwięku'
+    $s.Save()
+}
 
 if ($wasInstalled) { Start-Service -Name Audiosrv }
 
@@ -47,4 +62,5 @@ if ($LASTEXITCODE -ne 0) { Write-Warning 'Some devices could not be attached - s
 
 Write-Host ''
 & (Join-Path $dest 'aeq.exe') list
-Write-Host 'Done. Open a NEW terminal and try:  aeq preset Stage "Creative Stage SE"'
+Write-Host 'Done. Start "Audio_EQ" from the Start menu.'
+if (Test-Path (Join-Path $dest 'ui\AudioEQ.exe')) { Start-Process (Join-Path $dest 'ui\AudioEQ.exe') }

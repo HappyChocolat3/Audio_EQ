@@ -83,13 +83,12 @@ std::vector<Profile> builtinPresets() {
         //  * gentle presence + air so dialogue and detail stay in front.
         Profile* p = make("Creative Stage SE", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
         p->parametric.push_back({FilterType::HighPass, 50.0, 0.0, 0.7071, true});
-        p->parametric.push_back({FilterType::Peaking, 250.0, -2.5, 1.2, true});
+        p->parametric.push_back({FilterType::Peaking, 250.0, -2.0, 1.8, true});
         p->parametric.push_back({FilterType::Peaking, 2800.0, 1.5, 0.9, true});
         p->parametric.push_back({FilterType::HighShelf, 9000.0, 1.5, 0.7071, true});
         p->smartBassDb = 7.0;
         p->smartBassFreq = 110.0;
         p->bassHarmonics = 0.45;
-        p->preampDb = -1.0;
         p->stereoWidth = 1.35;
     }
     return v;

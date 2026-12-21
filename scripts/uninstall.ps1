@@ -4,6 +4,10 @@ $ErrorActionPreference = 'Continue'
 $dest = Join-Path $env:ProgramFiles 'Audio_EQ'
 $aeq  = Join-Path $dest 'aeq.exe'
 
+Get-Process -Name AudioEQ -ErrorAction SilentlyContinue | Stop-Process -Force
+Remove-Item (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Audio_EQ.lnk') -ErrorAction SilentlyContinue
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name AudioEQ -ErrorAction SilentlyContinue
+
 if (Test-Path $aeq) { & $aeq remove --no-restart }
 
 Stop-Service -Name Audiosrv -Force

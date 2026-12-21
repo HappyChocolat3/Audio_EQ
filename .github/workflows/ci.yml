@@ -37,12 +37,53 @@ jobs:
           }
           Write-Host "AudioEQApo.dll OK"
 
+      - uses: actions/setup-dotnet@v4
+        if: runner.os == 'Windows'
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build UI (WinUI 3)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet publish ui\AudioEQ\AudioEQ.csproj -c Release -r win-x64 -p:Platform=x64 -o ui-out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item build\Release\aeq_capi.dll ui-out
+
+      - name: Smoke test UI (start, screenshot)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Fake device data so the window has something to show.
+          New-Item -ItemType Directory -Force "$env:ProgramData\Audio_EQ\devices" | Out-Null
+          Set-Content -Path "$env:ProgramData\Audio_EQ\default.txt" -Value "Name: Creative Stage SE`nSmartBass: 7 dB 110 Hz 0.45`nGraphic: 2 1 0 0 0 0 1 2 2 1`nFilter 1: ON HP Fc 50 Hz`nFilter 2: ON PK Fc 250 Hz Gain -2 dB Q 1.8"
+          $p = Start-Process -FilePath ui-out\AudioEQ.exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { throw "UI exited with code $($p.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          $bmp.Save("screenshots\ui.png")
+          Stop-Process -Id $p.Id -Force
+          Write-Host "UI started OK, screenshot saved"
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows' && always()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+
       - name: Package
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $pkg = 'Audio_EQ-win-x64'
           New-Item -ItemType Directory $pkg | Out-Null
+          Copy-Item -Recurse ui-out $pkg\ui
           Copy-Item build\windows\Release\AudioEQApo.dll, build\windows\Release\aeq.exe, build\Release\aeq_cli.exe $pkg
           Copy-Item scripts\install.ps1, scripts\uninstall.ps1 $pkg
           Copy-Item -Recurse presets $pkg
