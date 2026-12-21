@@ -74,6 +74,14 @@ jobs:
           $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           New-Item -ItemType Directory -Force screenshots | Out-Null
           $bmp.Save("screenshots\ui.png")
+          # Also print a downscaled JPEG as base64 so it can be read from the log.
+          $w = 1280; $h = [int]($b.Height * $w / $b.Width)
+          $small = New-Object System.Drawing.Bitmap $bmp, $w, $h
+          $ms = New-Object System.IO.MemoryStream
+          $small.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          Write-Host "SCREENSHOT-BEGIN"
+          [Convert]::ToBase64String($ms.ToArray()) -split '(.{4000})' | Where-Object { $_ } | ForEach-Object { Write-Host "B64:$_" }
+          Write-Host "SCREENSHOT-END"
           Stop-Process -Id $p.Id -Force
           Write-Host "UI started OK, screenshot saved"
 
