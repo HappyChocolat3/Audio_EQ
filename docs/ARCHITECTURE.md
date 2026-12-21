@@ -67,7 +67,8 @@ połączonych urządzeniach BT Stereo+Hands-Free w Windows 11).
 | `tools/aeq_cli` | Przetwarzanie plików WAV, podgląd krzywej EQ — do testów i odsłuchu | ✅ gotowe |
 | `windows/apo/` | DLL APO (COM, `IAudioProcessingObject*`) opakowujący `aeq::Processor` | ✅ test funkcjonalny w CI, czeka na test na sprzęcie |
 | `windows/tool/` | `aeq.exe`: CLI + usługa (wykrywanie urządzeń, rejestracja APO, profile per urządzenie) | ✅ czeka na test na sprzęcie |
-| `windows/ui/` | Aplikacja w tray: EQ z wykresem, presety, import AutoEQ, przełącznik bypass | ⏳ etap 3 |
+| `ui/AudioEQ` | Aplikacja WinUI 3 + zasobnik: EQ z wykresem, Smart Bass, presety, import AutoEQ, bypass | ✅ test uruchomienia + zrzuty w CI |
+| `core/src/capi.cpp` | C API (`aeq_capi.dll`) — GUI używa dokładnie tego samego silnika co APO | ✅ testy |
 
 ## Tor przetwarzania (`aeq::Processor`)
 
@@ -98,6 +99,8 @@ preamp → 10-pasmowy EQ graficzny → EQ parametryczny (do 32 filtrów)
 | Crossfeed dla słuchawek | ❌ | ❌ | ✅ |
 | Szerokość stereo | ❌ | „Surround” | ✅ |
 | Limiter (bez przesteru) | ❌ | częściowo | ✅ |
+| Bas bez przykrywania wokalu (Smart Bass) | ❌ | ❌ | ✅ |
+| Bas wirtualny (harmoniczne) | częściowo | ❌ | ✅ |
 | Profil per urządzenie | tylko gniazda Realteka | ❌ | ✅ każde urządzenie |
 | Słuchawki / głośniki BT | ❌ (inny sterownik) | problemy | ✅ cel projektu |
 | Mono (BT Hands-Free) | — | ❌ | ✅ |
@@ -107,5 +110,5 @@ preamp → 10-pasmowy EQ graficzny → EQ parametryczny (do 32 filtrów)
 
 1. **Etap 1:** silnik DSP, testy, CLI, CI. ✅
 2. **Etap 2:** APO DLL + usługa + instalator. ✅ (instrukcja: `docs/INSTALL.md`)
-3. **Etap 3:** UI (tray), profile per urządzenie, import AutoEQ z GUI.
+3. **Etap 3:** UI (WinUI 3 + zasobnik), profile per urządzenie, import AutoEQ z GUI. ✅
 4. Później: efekty mikrofonu (redukcja szumu, jak w Realteku), korekcja pomieszczenia.

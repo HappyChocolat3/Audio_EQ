@@ -1,7 +1,8 @@
-# Audio_EQ — instalacja i pierwsze kroki (wersja testowa, bez GUI)
+# Audio_EQ — instalacja i pierwsze kroki (wersja testowa)
 
-> To jest wersja **testowa**. Interfejs graficzny dojdzie w kolejnym etapie —
-> na razie wszystko robisz poleceniem `aeq` w terminalu.
+> To jest wersja **testowa**. Po instalacji uruchom **Audio_EQ** z menu Start
+> (ikona „EQ” w zasobniku obok zegara). Wszystko poniżej da się też zrobić
+> poleceniem `aeq` w terminalu.
 > Wszystko da się w pełni cofnąć (`uninstall.ps1` przywraca oryginalne
 > ustawienia efektów każdego urządzenia).
 
@@ -26,8 +27,11 @@
 ### Creative Stage SE
 
 Jeśli nazwa urządzenia w Windows zawiera „Stage SE”, Audio_EQ **sam**
-nałoży preset „Creative Stage SE” (filtr subbasu chroniący głośniki,
-dociążenie średniego basu, poszerzenie sceny). Ręcznie:
+nałoży preset „Creative Stage SE”: **Smart Bass** (mocny bas, który nie
+przykrywa wokalu — podbija tylko najniższe pasmo i sam się wycofuje przy
+głośnym basie), bas wirtualny (harmoniczne dla głośnika bez subwoofera),
+lekkie odchudzenie „buczenia” przy 250 Hz, poszerzenie sceny. W aplikacji:
+wybierz preset z listy. W terminalu:
 
 ```powershell
 aeq preset "Stage" "Creative Stage SE"
