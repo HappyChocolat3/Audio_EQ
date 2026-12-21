@@ -75,6 +75,46 @@ private:
     int pos_ = 0;
 };
 
+// "Smart Bass": bass boost that doesn't drown out the rest of the mix.
+//  * Linkwitz-Riley crossover: only the band below `freq` is touched, mids
+//    and highs pass through unchanged (sum of the bands is flat).
+//  * Dynamic: quiet bass gets the full boost, bass that is already loud gets
+//    less (never less than the original) — so no global preamp cut and no
+//    limiter pumping that would duck vocals on every kick drum.
+//  * Psychoacoustic bass: adds 2nd/3rd harmonics of the low band so small
+//    speakers without a subwoofer are *heard* producing bass they can't
+//    physically reproduce.
+class SmartBass {
+public:
+    void prepare(double sampleRate, int channels);
+    void set(double boostDb, double freq, double harmonics);
+    void reset();
+    void process(float* interleaved, std::size_t frames);
+    bool active() const { return boost_ > 1.0001 || harmonics_ > 0.0; }
+    double currentBoostDb() const;
+
+    // Small-signal magnitude response (full boost), for drawing the curve.
+    static double responseDb(double boostDb, double freq, double f, double sampleRate);
+
+private:
+    static constexpr int kMaxCh = 8;
+    struct Chan {
+        Biquad lp1, lp2, hp1, hp2;   // LR4 crossover
+        Biquad hHp, hLp;             // harmonics band-limit
+        double env = 0.0;            // per-channel low-band envelope (for harmonics)
+    };
+    double fs_ = 48000;
+    int channels_ = 2;
+    double freq_ = 100;
+    double boost_ = 1.0;
+    double harmonics_ = 0.0;
+    double threshold_ = 0.35;        // low-band peak (≈ -9 dBFS) where boost starts backing off
+    double envAtt_ = 0, envRel_ = 0, gainAtt_ = 0, gainRel_ = 0, hEnvRel_ = 0;
+    double linkedEnv_ = 0.0;
+    double gain_ = 1.0;
+    Chan ch_[kMaxCh];
+};
+
 // Mid/side stereo width.
 void applyStereoWidth(float* interleaved, std::size_t frames, int channels, double width);
 

@@ -321,7 +321,116 @@ static void testProfileRoundTrip() {
     CHECK_NEAR(measureGainDb(proc, 1000, 48000, 2), 0.0, 1e-4);
 }
 
+// RMS (dB) of a single frequency component, via correlation with sin/cos.
+static double toneLevelDb(const std::vector<float>& buf, int channels, double freq, double fs, int from, int to) {
+    double re = 0, im = 0;
+    for (int n = from; n < to; ++n) {
+        const double w = 2 * 3.14159265358979 * freq * n / fs;
+        re += buf[n * channels] * std::cos(w);
+        im += buf[n * channels] * std::sin(w);
+    }
+    const double amp = 2.0 * std::sqrt(re * re + im * im) / (to - from);
+    return 20.0 * std::log10(std::max(amp, 1e-12));
+}
+
+static void testSmartBass() {
+    const double fs = 48000;
+    // Small-signal: full boost on low bass, mids untouched.
+    {
+        Profile p;
+        p.smartBassDb = 6;
+        p.smartBassFreq = 100;
+        p.limiter = false;
+        Processor proc;
+        proc.setProfile(p);
+        proc.prepare(fs, 2, 512);
+        CHECK_NEAR(measureGainDb(proc, 30, fs, 2, 0.02), 6.0, 0.5);
+        Processor proc2;
+        proc2.setProfile(p);
+        proc2.prepare(fs, 2, 512);
+        CHECK_NEAR(measureGainDb(proc2, 3000, fs, 2, 0.02), 0.0, 0.1);
+        // Response curve for the UI agrees.
+        CHECK_NEAR(profileResponseDb(p, fs, {30})[0], 6.0, 0.5);
+        CHECK_NEAR(profileResponseDb(p, fs, {3000})[0], 0.0, 0.05);
+        CHECK_NEAR(suggestedPreampDb(p), 0.0, 1e-9);  // no headroom needed
+    }
+
+    // The point of Smart Bass: loud bass + a vocal-range tone. With a classic
+    // static boost + preamp + limiter the vocal gets quieter; with Smart Bass
+    // the vocal stays at its original level.
+    const int frames = static_cast<int>(fs * 3);
+    auto mix = [&](std::vector<float>& b) {
+        b.assign(frames * 2, 0.0f);
+        for (int n = 0; n < frames; ++n) {
+            const double t = n / fs;
+            const float s = static_cast<float>(0.55 * std::sin(2 * 3.14159265358979 * 50 * t) +
+                                               0.1 * std::sin(2 * 3.14159265358979 * 1500 * t));
+            b[2 * n] = b[2 * n + 1] = s;
+        }
+    };
+    std::vector<float> classic, smart;
+    mix(classic);
+    mix(smart);
+    {
+        Profile p;
+        p.bassBoostDb = 7;
+        p.preampDb = suggestedPreampDb(p);
+        Processor proc;
+        proc.setProfile(p);
+        proc.prepare(fs, 2, 512);
+        proc.process(classic.data(), frames);
+    }
+    {
+        Profile p;
+        p.smartBassDb = 7;
+        p.bassHarmonics = 0.4;
+        Processor proc;
+        proc.setProfile(p);
+        proc.prepare(fs, 2, 512);
+        proc.process(smart.data(), frames);
+    }
+    const double orig = 20.0 * std::log10(0.1);
+    const double vClassic = toneLevelDb(classic, 2, 1500, fs, frames / 2, frames);
+    const double vSmart = toneLevelDb(smart, 2, 1500, fs, frames / 2, frames);
+    std::printf("  vocal level: original %.1f dB, classic boost %.1f dB, smart bass %.1f dB\n", orig, vClassic, vSmart);
+    CHECK(vClassic < orig - 4.0);              // classic approach buries the vocal
+    CHECK(std::fabs(vSmart - orig) < 0.5);     // smart bass leaves it alone
+    float peak = 0;
+    for (float v : smart) peak = std::max(peak, std::fabs(v));
+    CHECK(peak <= 0.892f);                     // and still never clips
+
+    // Harmonics: a 50 Hz tone gets energy at 100/150 Hz.
+    {
+        Profile p;
+        p.bassHarmonics = 1.0;
+        p.limiter = false;
+        Processor proc;
+        proc.setProfile(p);
+        proc.prepare(fs, 1, 512);
+        std::vector<float> b(frames);
+        for (int n = 0; n < frames; ++n) b[n] = static_cast<float>(0.2 * std::sin(2 * 3.14159265358979 * 50 * n / fs));
+        proc.process(b.data(), frames);
+        const double h2 = toneLevelDb(b, 1, 150, fs, frames / 2, frames);
+        CHECK(h2 > 20.0 * std::log10(0.2) - 20.0);  // clearly present (within 20 dB of the fundamental)
+        bool finite = true;
+        for (float v : b) finite = finite && std::isfinite(v);
+        CHECK(finite);
+    }
+
+    // Profile text round trip.
+    Profile p;
+    p.smartBassDb = 5.5;
+    p.smartBassFreq = 120;
+    p.bassHarmonics = 0.35;
+    Profile q;
+    CHECK(parseProfile(writeProfile(p), q));
+    CHECK_NEAR(q.smartBassDb, 5.5, 1e-9);
+    CHECK_NEAR(q.smartBassFreq, 120, 1e-9);
+    CHECK_NEAR(q.bassHarmonics, 0.35, 1e-9);
+}
+
 int main() {
+    testSmartBass();
     testProfileRoundTrip();
     testBiquadDesign();
     testProcessorMatchesResponse();

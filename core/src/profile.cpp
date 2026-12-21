@@ -34,6 +34,12 @@ std::vector<Profile> builtinPresets() {
     //                          31   62  125  250  500   1k   2k   4k   8k  16k
     make("Flat",              {  0,   0,   0,   0,   0,   0,   0,   0,   0,   0});
     make("Bass",              {  6,   5,   4,   2,   0,   0,   0,   0,   0,   0});
+    {
+        Profile* p = make("Smart Bass", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+        p->smartBassDb = 6.0;
+        p->smartBassFreq = 100.0;
+        p->bassHarmonics = 0.3;
+    }
     make("Rock",              {  4,   3,   2,   0,  -1,  -1,   0,   2,   3,   4});
     make("Pop",               { -1,   1,   3,   4,   3,   0,  -1,  -1,   0,   1});
     make("Jazz",              {  3,   2,   1,   2,  -1,  -1,   0,   1,   2,   3});
@@ -68,15 +74,22 @@ std::vector<Profile> builtinPresets() {
     }
     {
         // Creative Stage SE: compact soundbar, two full-range drivers, no
-        // subwoofer. Not a measurement — a sensible starting point:
-        // protect the drivers from sub-bass, add upper-bass body, take out
-        // a bit of "boxy" low-mid, open up the narrow stereo image.
+        // subwoofer. Not a measurement — a starting point built around
+        // Smart Bass so the bass is big *without* burying vocals:
+        //  * HPF protects the drivers from sub-bass they can't play anyway
+        //    (the harmonics make it audible instead);
+        //  * dynamic bass below 110 Hz, no global preamp cut needed;
+        //  * a small cut at 250 Hz removes the "boom" that masks voices;
+        //  * gentle presence + air so dialogue and detail stay in front.
         Profile* p = make("Creative Stage SE", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
-        p->parametric.push_back({FilterType::HighPass, 60.0, 0.0, 0.7071, true});
-        p->parametric.push_back({FilterType::Peaking, 110.0, 4.0, 1.1, true});
-        p->parametric.push_back({FilterType::Peaking, 350.0, -2.0, 1.4, true});
-        p->parametric.push_back({FilterType::HighShelf, 8000.0, 1.5, 0.7071, true});
-        p->preampDb = -4.0;
+        p->parametric.push_back({FilterType::HighPass, 50.0, 0.0, 0.7071, true});
+        p->parametric.push_back({FilterType::Peaking, 250.0, -2.5, 1.2, true});
+        p->parametric.push_back({FilterType::Peaking, 2800.0, 1.5, 0.9, true});
+        p->parametric.push_back({FilterType::HighShelf, 9000.0, 1.5, 0.7071, true});
+        p->smartBassDb = 7.0;
+        p->smartBassFreq = 110.0;
+        p->bassHarmonics = 0.45;
+        p->preampDb = -1.0;
         p->stereoWidth = 1.35;
     }
     return v;
@@ -242,6 +255,16 @@ bool parseImpl(const std::string& text, Profile& out, std::vector<std::string>* 
                     if (num(i, v2)) { p.bassBoostFreq = std::clamp(v2, 20.0, 500.0); break; }
                 any = true;
             } else warn("bad bass boost");
+        } else if (key == "SMARTBASS") {
+            // SmartBass: <gain> dB [<freq> Hz] [<harmonics>]
+            std::vector<double> nums;
+            for (std::size_t i = 0; i < tok.size(); ++i)
+                if (num(i, v)) nums.push_back(v);
+            if (nums.empty()) { warn("bad smart bass"); continue; }
+            p.smartBassDb = std::clamp(nums[0], 0.0, 18.0);
+            if (nums.size() >= 2) p.smartBassFreq = std::clamp(nums[1], 40.0, 250.0);
+            if (nums.size() >= 3) p.bassHarmonics = std::clamp(nums[2], 0.0, 1.0);
+            any = true;
         } else if (key == "CLARITY") {
             if (num(0, v)) { p.clarityDb = std::clamp(v, 0.0, 12.0); any = true; } else warn("bad clarity");
         } else if (key == "WIDTH") {
@@ -341,6 +364,7 @@ std::string writeProfile(const Profile& p) {
     }
     s += '\n';
     line("BassBoost: %.1f dB %.0f Hz", p.bassBoostDb, p.bassBoostFreq);
+    line("SmartBass: %.1f dB %.0f Hz %.2f", p.smartBassDb, p.smartBassFreq, p.bassHarmonics);
     line("Clarity: %.1f dB", p.clarityDb);
     line("Width: %.2f", p.stereoWidth);
     line("Crossfeed: %.2f", p.crossfeed);

@@ -1,6 +1,6 @@
 // The complete processing chain for one output stream.
 //
-//   preamp -> graphic EQ -> parametric EQ -> bass boost -> clarity
+//   preamp -> graphic EQ -> parametric EQ -> bass boost -> clarity -> smart bass
 //          -> stereo width -> crossfeed -> environment reverb
 //          -> loudness EQ -> output gain -> limiter
 //
@@ -43,6 +43,7 @@ public:
     // Meters for the UI (approximate, read from any thread).
     double limiterReductionDb() const { return meterLimiterDb_.load(std::memory_order_relaxed); }
     double loudnessGainDb() const { return meterLoudnessDb_.load(std::memory_order_relaxed); }
+    double smartBassBoostDb() const { return meterSmartBassDb_.load(std::memory_order_relaxed); }
 
 private:
     void applyPending();       // audio thread
@@ -68,6 +69,7 @@ private:
     float preamp_ = 1.0f;
     float output_ = 1.0f;
 
+    SmartBass smartBass_;
     Crossfeed crossfeed_;
     Reverb reverb_;
     LoudnessEq loudness_;
@@ -76,6 +78,7 @@ private:
 
     std::atomic<double> meterLimiterDb_{0.0};
     std::atomic<double> meterLoudnessDb_{0.0};
+    std::atomic<double> meterSmartBassDb_{0.0};
 };
 
 // Magnitude response (dB) of the EQ part of a profile (preamp, graphic,

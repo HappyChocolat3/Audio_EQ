@@ -164,6 +164,105 @@ void Crossfeed::processStereo(float* x, std::size_t frames) {
     }
 }
 
+// -------------------------------------------------------------- SmartBass
+
+void SmartBass::prepare(double fs, int channels) {
+    fs_ = fs;
+    channels_ = std::clamp(channels, 1, kMaxCh);
+    envAtt_ = timeCoef(0.002, fs);
+    envRel_ = timeCoef(0.150, fs);
+    gainAtt_ = timeCoef(0.005, fs);   // back off quickly when bass gets loud
+    gainRel_ = timeCoef(0.200, fs);   // come back smoothly
+    hEnvRel_ = timeCoef(0.030, fs);
+    set(20.0 * std::log10(boost_), freq_, harmonics_);
+    reset();
+}
+
+void SmartBass::set(double boostDb, double freq, double harmonics) {
+    boost_ = dbToLin(std::clamp(boostDb, 0.0, 18.0));
+    freq_ = std::clamp(freq, 40.0, 250.0);
+    harmonics_ = std::clamp(harmonics, 0.0, 1.0);
+    const auto lp = BiquadCoeffs::design({FilterType::LowPass, freq_, 0, 0.7071, true}, fs_);
+    const auto hp = BiquadCoeffs::design({FilterType::HighPass, freq_, 0, 0.7071, true}, fs_);
+    // Harmonics live between the crossover and ~4x it: above what the
+    // speaker can't do, below where they'd sound like distortion.
+    const auto hHp = BiquadCoeffs::design({FilterType::HighPass, freq_ * 1.2, 0, 0.7071, true}, fs_);
+    const auto hLp = BiquadCoeffs::design({FilterType::LowPass, freq_ * 4.0, 0, 0.7071, true}, fs_);
+    for (auto& c : ch_) {
+        c.lp1.setCoeffs(lp);
+        c.lp2.setCoeffs(lp);
+        c.hp1.setCoeffs(hp);
+        c.hp2.setCoeffs(hp);
+        c.hHp.setCoeffs(hHp);
+        c.hLp.setCoeffs(hLp);
+    }
+}
+
+void SmartBass::reset() {
+    for (auto& c : ch_) {
+        c.lp1.reset(); c.lp2.reset(); c.hp1.reset(); c.hp2.reset();
+        c.hHp.reset(); c.hLp.reset();
+        c.env = 0.0;
+    }
+    linkedEnv_ = 0.0;
+    gain_ = boost_;
+}
+
+double SmartBass::currentBoostDb() const { return linToDb(gain_); }
+
+double SmartBass::responseDb(double boostDb, double freq, double f, double fs) {
+    const auto lp = BiquadCoeffs::design({FilterType::LowPass, freq, 0, 0.7071, true}, fs);
+    const auto hp = BiquadCoeffs::design({FilterType::HighPass, freq, 0, 0.7071, true}, fs);
+    const std::complex<double> l = lp.response(f, fs), h = hp.response(f, fs);
+    const std::complex<double> sum = l * l * dbToLin(boostDb) + h * h;
+    return linToDb(std::abs(sum));
+}
+
+void SmartBass::process(float* x, std::size_t frames) {
+    if (!active()) return;
+    const int C = channels_;
+    const double hAmt = harmonics_ * 0.8;
+    for (std::size_t n = 0; n < frames; ++n) {
+        float* f = x + n * C;
+        float low[kMaxCh], high[kMaxCh];
+        double peak = 0.0;
+        for (int c = 0; c < C; ++c) {
+            Chan& ch = ch_[c];
+            low[c] = ch.lp2.process(ch.lp1.process(f[c]));
+            high[c] = ch.hp2.process(ch.hp1.process(f[c]));
+            peak = std::max(peak, std::fabs(double(low[c])));
+        }
+
+        // Linked dynamic gain (same on all channels, keeps the stereo image).
+        linkedEnv_ = peak > linkedEnv_ ? peak + (linkedEnv_ - peak) * envAtt_ : peak + (linkedEnv_ - peak) * envRel_;
+        double target = boost_;
+        if (linkedEnv_ * boost_ > threshold_) target = std::max(1.0, threshold_ / linkedEnv_);
+        gain_ = target + (gain_ - target) * (target < gain_ ? gainAtt_ : gainRel_);
+
+        for (int c = 0; c < C; ++c) {
+            Chan& ch = ch_[c];
+            double y = low[c];
+            if (hAmt > 0.0) {
+                // Level-independent waveshaping: normalize by the envelope,
+                // Chebyshev T2/T3 turn a sine into its 2nd/3rd harmonic,
+                // then scale back. Clean, no fuzz on quiet passages.
+                const double a = std::fabs(double(low[c]));
+                ch.env = a > ch.env ? a : a + (ch.env - a) * hEnvRel_;
+                double harm = 0.0;
+                if (ch.env > 1e-6) {
+                    const double u = std::clamp(low[c] / ch.env, -1.0, 1.0);
+                    const double t2 = 2 * u * u - 1;
+                    const double t3 = (4 * u * u - 3) * u;
+                    harm = ch.env * (0.6 * t2 + 0.4 * t3);
+                }
+                harm = ch.hLp.process(ch.hHp.process(static_cast<float>(harm)));
+                y += hAmt * harm;
+            }
+            f[c] = static_cast<float>(high[c] + gain_ * y);
+        }
+    }
+}
+
 // ----------------------------------------------------------- Stereo width
 
 void applyStereoWidth(float* x, std::size_t frames, int channels, double width) {

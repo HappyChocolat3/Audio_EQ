@@ -34,6 +34,7 @@ std::vector<double> profileResponseDb(const Profile& p, double fs,
     for (double f : freqs) {
         double db = p.preampDb;
         for (const auto& c : cs) db += 20.0 * std::log10(std::max(std::abs(c.response(f, fs)), 1e-12));
+        if (p.smartBassDb > 1e-3) db += SmartBass::responseDb(p.smartBassDb, p.smartBassFreq, f, fs);
         out.push_back(db);
     }
     return out;
@@ -42,6 +43,7 @@ std::vector<double> profileResponseDb(const Profile& p, double fs,
 double suggestedPreampDb(const Profile& p, double fs) {
     Profile q = p;
     q.preampDb = 0.0;
+    q.smartBassDb = 0.0;  // dynamic, limits itself — needs no headroom
     std::vector<double> freqs;
     for (double f = 20.0; f <= 20000.0; f *= 1.02) freqs.push_back(f);
     const auto r = profileResponseDb(q, fs, freqs);
@@ -55,6 +57,7 @@ void Processor::prepare(double sampleRate, int channels, std::size_t maxFrames) 
     maxFrames_ = std::max<std::size_t>(maxFrames, 64);
     stereoScratch_.assign(maxFrames_ * 2, 0.0f);
 
+    smartBass_.prepare(fs_, channels_);
     crossfeed_.prepare(fs_);
     reverb_.prepare(fs_);
     loudness_.prepare(fs_, channels_);
@@ -112,6 +115,7 @@ void Processor::rebuildFilters() {
 
     preamp_ = dbToLinF(p.preampDb);
     output_ = dbToLinF(p.outputDb);
+    smartBass_.set(p.smartBassDb, p.smartBassFreq, p.bassHarmonics);
     crossfeed_.setAmount(p.crossfeed);
     reverb_.set(p.reverb.roomSize, p.reverb.damping,
                 p.reverb.preset == Environment::Off ? 0.0 : p.reverb.wet, p.reverb.width);
@@ -139,6 +143,11 @@ void Processor::process(float* x, std::size_t frames) {
                 for (int k = 0; k < numFilters_; ++k) s = chain[k].process(s);
                 f[c] = s;
             }
+        }
+
+        if (smartBass_.active()) {
+            smartBass_.process(x, n);
+            meterSmartBassDb_.store(smartBass_.currentBoostDb(), std::memory_order_relaxed);
         }
 
         // Stereo effects on the front pair.

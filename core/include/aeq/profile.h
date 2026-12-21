@@ -52,6 +52,12 @@ struct Profile {
     double bassBoostDb = 0.0;     // 0..12
     double bassBoostFreq = 100.0;
 
+    // Smart Bass: dynamic, crossover-based bass boost + psychoacoustic
+    // harmonics. Doesn't need a preamp cut and doesn't mask vocals.
+    double smartBassDb = 0.0;      // 0..12
+    double smartBassFreq = 100.0;  // crossover, 40..250 Hz
+    double bassHarmonics = 0.0;    // 0..1, "virtual bass" for small speakers
+
     // "Clarity"/"Fidelity" — gentle high shelf.
     double clarityDb = 0.0;       // 0..9
 
@@ -99,6 +105,7 @@ std::string writeParametricEq(const Profile& p);
 //   Bypass: off
 //   Graphic: 0 0 0 0 0 0 0 0 0 0
 //   BassBoost: 6 dB 100 Hz
+//   SmartBass: 6 dB 100 Hz 0.4        (boost, crossover, harmonics 0..1)
 //   Clarity: 2 dB
 //   Width: 1.20
 //   Crossfeed: 0.40
