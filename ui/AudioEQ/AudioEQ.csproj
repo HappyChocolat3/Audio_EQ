@@ -23,4 +23,13 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.9457" />
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.3.2" />
   </ItemGroup>
+  <!-- dotnet publish of an unpackaged WinUI app leaves out the compiled XAML
+       (*.xbf) and the app's resources.pri -> "XAML parsing failed" at start.
+       Copy them from the build output. -->
+  <Target Name="AeqCopyXamlToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_AeqXaml Include="$(OutDir)**\*.xbf;$(OutDir)$(AssemblyName).pri" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AeqXaml)" DestinationFiles="@(_AeqXaml->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>
