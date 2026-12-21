@@ -55,7 +55,7 @@ jobs:
           Write-Host "--- build output: $($bin.DirectoryName)"
           Get-ChildItem $bin.DirectoryName -Recurse -Include *.xbf,*.pri | ForEach-Object { "{0}  {1}" -f $_.Length, $_.Name }
 
-      - name: Smoke test UI (start, screenshot)
+      - name: Smoke test UI (start, screenshots)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -63,28 +63,34 @@ jobs:
           New-Item -ItemType Directory -Force "$env:ProgramData\Audio_EQ\devices" | Out-Null
           Set-Content -Path "$env:ProgramData\Audio_EQ\default.txt" -Value "Name: Creative Stage SE`nSmartBass: 7 dB 110 Hz 0.45`nGraphic: 2 1 0 0 0 0 1 2 2 1`nFilter 1: ON HP Fc 50 Hz`nFilter 2: ON PK Fc 250 Hz Gain -2 dB Q 1.8"
           $env:AEQ_DEMO_DEVICE = "Głośniki (Creative Stage SE) — demo"
-          $p = Start-Process -FilePath ui-out\AudioEQ.exe -PassThru
-          Start-Sleep -Seconds 15
-          $log = "$env:LOCALAPPDATA\Audio_EQ\ui-errors.log"
-          if (Test-Path $log) { Get-Content $log }
-          if ($p.HasExited) { throw "UI exited with code $($p.ExitCode)" }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           New-Item -ItemType Directory -Force screenshots | Out-Null
-          $bmp.Save("screenshots\ui.png")
-          # Also print a downscaled JPEG as base64 so it can be read from the log.
-          $w = 1280; $h = [int]($b.Height * $w / $b.Width)
-          $small = New-Object System.Drawing.Bitmap $bmp, $w, $h
-          $ms = New-Object System.IO.MemoryStream
-          $small.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
-          Write-Host "SCREENSHOT-BEGIN"
-          [Convert]::ToBase64String($ms.ToArray()) -split '(.{4000})' | Where-Object { $_ } | ForEach-Object { Write-Host "B64:$_" }
-          Write-Host "SCREENSHOT-END"
-          Stop-Process -Id $p.Id -Force
-          Write-Host "UI started OK, screenshot saved"
+          $n = 0
+          foreach ($scroll in @('', '700', '1500')) {
+            $n++
+            $env:AEQ_DEMO_SCROLL = $scroll
+            $p = Start-Process -FilePath ui-out\AudioEQ.exe -PassThru
+            Start-Sleep -Seconds 12
+            $log = "$env:LOCALAPPDATA\Audio_EQ\ui-errors.log"
+            if (Test-Path $log) { Get-Content $log }
+            if ($p.HasExited) { throw "UI exited with code $($p.ExitCode)" }
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("screenshots\ui$n.png")
+            # Downscaled JPEG as base64 so it can be read from the log.
+            $w = 1280; $h = [int]($b.Height * $w / $b.Width)
+            $small = New-Object System.Drawing.Bitmap $bmp, $w, $h
+            $ms = New-Object System.IO.MemoryStream
+            $small.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            Write-Host "SCREENSHOT-BEGIN $n"
+            [Convert]::ToBase64String($ms.ToArray()) -split '(.{4000})' | Where-Object { $_ } | ForEach-Object { Write-Host "B64-$($n):$_" }
+            Write-Host "SCREENSHOT-END $n"
+            Stop-Process -Id $p.Id -Force
+            Start-Sleep -Seconds 2
+          }
+          Write-Host "UI started OK"
 
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows' && always()

@@ -86,6 +86,8 @@ public sealed partial class MainWindow : Window
         }
 
         ReloadDevices();
+        if (int.TryParse(Environment.GetEnvironmentVariable("AEQ_DEMO_SCROLL"), out var demoScroll))
+            ContentScroll.Loaded += (s, e) => DispatcherQueue.TryEnqueue(() => ContentScroll.ChangeView(null, demoScroll, null, true));
         Devices.Watch(() => DispatcherQueue.TryEnqueue(() =>
         {
             _deviceTimer.Stop();
@@ -557,17 +559,22 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(_settingsPanel);
         var sp = _settingsPanel;
 
-        // Toolbar
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        _presetBox = new ComboBox { MinWidth = 320, PlaceholderText = "Preset" };
+        // Preset picker (full width) + actions below, so nothing is cut off in narrow windows.
+        _presetBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Preset" };
         ToolTipService.SetToolTip(_presetBox, "Presety wbudowane, Twoje (★) i korekcje słuchawek AutoEQ (🎧)");
         _presetBox.SelectionChanged += PresetBox_SelectionChanged;
-        bar.Children.Add(_presetBox);
+        sp.Children.Add(_presetBox);
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         bar.Children.Add(MakeButton("\uE8E5", "Importuj…", "Wczytaj plik AutoEQ / Equalizer APO lub preset", Import_Click));
         bar.Children.Add(MakeButton("\uE74E", "Zapisz preset", "Zapisz obecne ustawienia jako preset", SavePreset_Click));
         bar.Children.Add(MakeButton("\uE9D2", "Auto preamp", "Obniż wzmocnienie tak, by korektor nie przesterowywał", AutoPreamp_Click));
         bar.Children.Add(MakeButton("\uE72C", "Reset", "Płasko, bez efektów", Reset_Click));
-        sp.Children.Add(bar);
+        sp.Children.Add(new ScrollViewer
+        {
+            Content = bar, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto,
+            VerticalScrollMode = ScrollMode.Disabled,
+        });
 
         // Curve
         _curve = new Canvas { Height = 220 };

@@ -57,7 +57,7 @@
         </Grid>
 
         <!-- Settings for the selected device (built in code) -->
-        <ScrollViewer Grid.Row="1" Grid.Column="1" Padding="8,0,20,20">
+        <ScrollViewer x:Name="ContentScroll" Grid.Row="1" Grid.Column="1" Padding="8,0,20,20">
             <StackPanel x:Name="ContentPanel" Spacing="12" MaxWidth="980" HorizontalAlignment="Stretch" />
         </ScrollViewer>
     </Grid>
