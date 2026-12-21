@@ -344,8 +344,8 @@ public sealed partial class MainWindow : Window
         double X(double f) => Math.Log(f / 20.0) / Math.Log(1000.0) * w;
         double Y(double db) => h / 2 - Math.Clamp(db, -range, range) / range * (h / 2 - 4);
 
-        var gridBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
-        var textBrush = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"];
+        var gridBrush = B("DividerStrokeColorDefaultBrush");
+        var textBrush = B("TextFillColorTertiaryBrush");
         foreach (var f in new[] { 50.0, 100, 200, 500, 1000, 2000, 5000, 10000 })
         {
             _curve.Children.Add(new Line { X1 = X(f), X2 = X(f), Y1 = 0, Y2 = h, Stroke = gridBrush, StrokeThickness = 1 });
@@ -368,7 +368,7 @@ public sealed partial class MainWindow : Window
         }
 
         var resp = Native.Response(_profile, CurveFreqs);
-        var accent = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        var accent = B("AccentFillColorDefaultBrush");
         var poly = new Polyline { Stroke = accent, StrokeThickness = 3, StrokeLineJoin = PenLineJoin.Round };
         var fill = new Polygon { Fill = accent, Opacity = 0.15 };
         fill.Points.Add(new Point(0, Y(0)));
@@ -412,17 +412,38 @@ public sealed partial class MainWindow : Window
 
     // ------------------------------------------------------------ building
 
+    private static object? Res(string key)
+    {
+        try
+        {
+            if (Application.Current.Resources.TryGetValue(key, out var v)) return v;
+            foreach (var md in Application.Current.Resources.MergedDictionaries)
+            {
+                if (md.TryGetValue(key, out v)) return v;
+                foreach (var td in md.ThemeDictionaries.Values)
+                    if (td is ResourceDictionary rd && rd.TryGetValue(key, out v)) return v;
+            }
+        }
+        catch (Exception)
+        {
+        }
+        return null;
+    }
+
+    private static Brush B(string key) => Res(key) as Brush ?? new SolidColorBrush(Microsoft.UI.Colors.Gray) { Opacity = 0.25 };
+    private static Style? S(string key) => Res(key) as Style;
+
     private Border Card(string title, string? subtitle, out StackPanel body)
     {
         body = new StackPanel { Spacing = 6 };
         var head = new StackPanel { Spacing = 2, Margin = new Thickness(0, 0, 0, 8) };
-        head.Children.Add(new TextBlock { Text = title, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+        head.Children.Add(new TextBlock { Text = title, Style = S("BodyStrongTextBlockStyle") });
         if (subtitle != null)
             head.Children.Add(new TextBlock
             {
                 Text = subtitle, TextWrapping = TextWrapping.Wrap,
-                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Style = S("CaptionTextBlockStyle"),
+                Foreground = B("TextFillColorSecondaryBrush"),
             });
         var outer = new StackPanel();
         outer.Children.Add(head);
@@ -432,8 +453,8 @@ public sealed partial class MainWindow : Window
             Child = outer,
             Padding = new Thickness(18, 14, 18, 14),
             CornerRadius = new CornerRadius(8),
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Background = B("CardBackgroundFillColorDefaultBrush"),
+            BorderBrush = B("CardStrokeColorDefaultBrush"),
             BorderThickness = new Thickness(1),
         };
     }
@@ -500,7 +521,7 @@ public sealed partial class MainWindow : Window
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _deviceTitle = new TextBlock
         {
-            Text = "…", Style = (Style)Application.Current.Resources["TitleTextBlockStyle"],
+            Text = "…", Style = S("TitleTextBlockStyle"),
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
         };
         _power = new ToggleSwitch { OnContent = "Efekty włączone", OffContent = "Efekty wyłączone", VerticalAlignment = VerticalAlignment.Center };
@@ -549,8 +570,8 @@ public sealed partial class MainWindow : Window
         sp.Children.Add(new Border
         {
             Child = _curve, Padding = new Thickness(8), CornerRadius = new CornerRadius(8),
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Background = B("CardBackgroundFillColorDefaultBrush"),
+            BorderBrush = B("CardStrokeColorDefaultBrush"),
             BorderThickness = new Thickness(1),
         });
 

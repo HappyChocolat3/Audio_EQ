@@ -17,12 +17,44 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        UnhandledException += (s, e) => LogCrash(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (s, e) => LogCrash(e.ExceptionObject as Exception);
+    }
+
+    public static string LogPath => System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Audio_EQ", "ui-errors.log");
+
+    public static void LogCrash(Exception? ex)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(LogPath)!);
+            System.IO.File.AppendAllText(LogPath, $"[{DateTime.Now:s}] {ex}\n\n");
+        }
+        catch (Exception)
+        {
+        }
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _window = new MainWindow();
-        CreateTray();
+        try
+        {
+            _window = new MainWindow();
+        }
+        catch (Exception ex)
+        {
+            LogCrash(ex);
+            throw;
+        }
+        try
+        {
+            CreateTray();
+        }
+        catch (Exception ex)
+        {
+            LogCrash(ex); // no tray is better than no app
+        }
 
         // "--tray": started with Windows, stay in the notification area.
         bool startHidden = Environment.GetCommandLineArgs() is { } a && Array.Exists(a, x => x == "--tray");
