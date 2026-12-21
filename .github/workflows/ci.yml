@@ -49,6 +49,11 @@ jobs:
           dotnet publish ui\AudioEQ\AudioEQ.csproj -c Release -r win-x64 -p:Platform=x64 -o ui-out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item build\Release\aeq_capi.dll ui-out
+          Write-Host "--- publish output: xbf/pri files"
+          Get-ChildItem ui-out -Recurse -Include *.xbf,*.pri | ForEach-Object { "{0}  {1}" -f $_.Length, $_.FullName.Substring((Resolve-Path ui-out).Path.Length) }
+          $bin = Get-ChildItem ui\AudioEQ\bin -Recurse -Filter AudioEQ.exe | Select-Object -First 1
+          Write-Host "--- build output: $($bin.DirectoryName)"
+          Get-ChildItem $bin.DirectoryName -Recurse -Include *.xbf,*.pri | ForEach-Object { "{0}  {1}" -f $_.Length, $_.Name }
 
       - name: Smoke test UI (start, screenshot)
         if: runner.os == 'Windows'
