@@ -62,6 +62,7 @@ jobs:
           # Fake device data so the window has something to show.
           New-Item -ItemType Directory -Force "$env:ProgramData\Audio_EQ\devices" | Out-Null
           Set-Content -Path "$env:ProgramData\Audio_EQ\default.txt" -Value "Name: Creative Stage SE`nSmartBass: 7 dB 110 Hz 0.45`nGraphic: 2 1 0 0 0 0 1 2 2 1`nFilter 1: ON HP Fc 50 Hz`nFilter 2: ON PK Fc 250 Hz Gain -2 dB Q 1.8"
+          $env:AEQ_DEMO_DEVICE = "Głośniki (Creative Stage SE) — demo"
           $p = Start-Process -FilePath ui-out\AudioEQ.exe -PassThru
           Start-Sleep -Seconds 15
           $log = "$env:LOCALAPPDATA\Audio_EQ\ui-errors.log"

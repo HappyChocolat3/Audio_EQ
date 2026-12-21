@@ -93,6 +93,9 @@ public static class Devices
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
         }
+        // Test/demo mode (CI screenshots): a fake device so the whole UI is visible.
+        if (Environment.GetEnvironmentVariable("AEQ_DEMO_DEVICE") is { Length: > 0 } demo)
+            result.Add(new DeviceInfo { Guid = "{00000000-0000-0000-0000-00000000demo}", Name = demo, State = 1, Attached = true, IsDefault = true });
         return result
             .OrderByDescending(d => d.IsDefault)
             .ThenByDescending(d => d.Active)

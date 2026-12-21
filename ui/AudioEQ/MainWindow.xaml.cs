@@ -47,7 +47,12 @@ public sealed partial class MainWindow : Window
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 900));
+        // 1280x900, but never bigger than the screen's work area.
+        var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id,
+            Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
+        int ww = Math.Min(1280, area.Width - 40), wh = Math.Min(900, area.Height - 40);
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + (area.Width - ww) / 2,
+            area.Y + (area.Height - wh) / 2, ww, wh));
         AppWindow.Closing += (s, e) =>
         {
             // Close button keeps Audio_EQ in the tray; "Zakończ" in the tray menu exits.
